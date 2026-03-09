@@ -1,0 +1,9 @@
+﻿using EcoBuilder_api.Objects.Models;
+
+namespace EcoBuilder_api.Repositorys.Interfaces;
+
+public interface IUserRepository
+{
+    Task<UserModel> CreateUser(UserModel user);
+    Task<UserModel> GetUserByEmail(string email);
+}
