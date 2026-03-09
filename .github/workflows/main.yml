@@ -1,0 +1,55 @@
+﻿name: "Deploy para VPS"
+on:
+  push:
+    branches:
+      - main
+jobs:
+  build_deploy:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+        name: "Checkout do código"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --configuration Release --no-restore
+
+      - name: Copy files via SSH
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: "212.85.21.207"
+          username: "user"
+          key: ${{ secrets.SSH_KEY }}
+          source: "."
+          target: "/home/user/ecobuilder-api"
+          rm: true
+
+      - name: Deploy and Run on VPS
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: "212.85.21.207"
+          username: "user"
+          key: ${{ secrets.SSH_KEY }}
+          script: |
+            cd /home/user/ecobuilder-api
+            
+            # Exporta variáveis de ambiente
+            export CONNECTION_STRING="${{ secrets.CONNECTION_STRING }}"
+            export JWT_KEY="${{ secrets.JWT_KEY }}"
+            
+            # Para containers antigos
+            docker compose down || true
+            
+            # Build e inicia os containers
+            docker compose up -d --build
+            
+            # Limpa imagens antigas
+            docker image prune -f
