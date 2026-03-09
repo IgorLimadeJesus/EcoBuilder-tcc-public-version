@@ -29,7 +29,7 @@ jobs:
           username: "apiuser"
           key: ${{ secrets.SSH_KEY }}
           source: "."
-          target: "/ecobuilder-api"
+          target: "/home/apiuser/ecobuilder-api"
           rm: true
 
       - name: Deploy and Run on VPS
