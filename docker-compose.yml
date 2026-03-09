@@ -1,0 +1,27 @@
+﻿version: '3.8'
+
+services:
+  ecobuilder-api:
+    build:
+      context: .
+      dockerfile: EcoBuilder-api/Dockerfile
+    container_name: ecobuilder-api
+    restart: unless-stopped
+    ports:
+      - "5000:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__ConnectionString=${CONNECTION_STRING}
+      - Jwt__Key=${JWT_KEY}
+      - Jwt__Issuer=EcoBuilder
+      - Jwt__Audience=EcoBuilder
+      - Jwt__Subject=EcoBuilderAccessToken
+      - Jwt__ExpirationInDays=7
+    networks:
+      - ecobuilder-network
+
+networks:
+  ecobuilder-network:
+    driver: bridge
+
