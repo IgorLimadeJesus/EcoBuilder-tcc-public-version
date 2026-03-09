@@ -1,8 +1,10 @@
-﻿name: "Deploy para VPS"
+name: "Deploy para VPS"
+
 on:
   push:
     branches:
       - master
+
 jobs:
   build_deploy:
     runs-on: ubuntu-24.04
@@ -36,20 +38,14 @@ jobs:
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: "212.85.21.207"
-          username: "user"
+          username: "apiuser"
           key: ${{ secrets.SSH_KEY }}
           script: |
-            cd /home/user/ecobuilder-api
+            cd /home/apiuser/ecobuilder-api
             
-            # Exporta variáveis de ambiente
             export CONNECTION_STRING="${{ secrets.CONNECTION_STRING }}"
             export JWT_KEY="${{ secrets.JWT_KEY }}"
             
-            # Para containers antigos
             docker compose down || true
-            
-            # Build e inicia os containers
             docker compose up -d --build
-            
-            # Limpa imagens antigas
             docker image prune -f
