@@ -118,3 +118,4 @@ C:\Users\Thanos\RiderProjects\EcoBuilder-api\EcoBuilder-api\obj\Debug\net8.0\ref
 C:\Users\Thanos\RiderProjects\EcoBuilder-api\EcoBuilder-api\obj\Debug\net8.0\EcoBuilder-api.pdb
 C:\Users\Thanos\RiderProjects\EcoBuilder-api\EcoBuilder-api\obj\Debug\net8.0\EcoBuilder-api.genruntimeconfig.cache
 C:\Users\Thanos\RiderProjects\EcoBuilder-api\EcoBuilder-api\obj\Debug\net8.0\ref\EcoBuilder-api.dll
+C:\Users\Thanos\RiderProjects\EcoBuilder-api\EcoBuilder-api\obj\Debug\net8.0\EcoBuilder-api.sourcelink.json

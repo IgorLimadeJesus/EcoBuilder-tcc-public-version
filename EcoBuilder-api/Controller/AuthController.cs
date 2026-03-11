@@ -59,12 +59,12 @@ public class AuthController : ControllerBase
         {
             return Unauthorized("Credenciais inválidas");
         }
-        
+
         var token = await _tokenService.GenerateToken(user);
-        
+
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
         var ua = HttpContext.Request.Headers["User-Agent"].ToString();
-        
+
         _dbContext.Sessions.Add(new SessionsModel
         {
             Id = Guid.NewGuid(),
@@ -74,9 +74,17 @@ public class AuthController : ControllerBase
             IpAddress = ip,
             UserAgent = ua
         });
-        
+
         await _dbContext.SaveChangesAsync();
-        
-        return Ok(new { token });
+
+        Response.Cookies.Append("ecobuilder_token", token, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure   = true,
+            SameSite = SameSiteMode.Strict,
+            Expires  = DateTime.UtcNow.AddHours(2)
+        });
+
+        return Ok("Login realizado com sucesso");
     }
 }
