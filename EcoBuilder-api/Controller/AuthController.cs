@@ -86,7 +86,12 @@ public class AuthController : ControllerBase
             Expires  = DateTime.UtcNow.AddHours(2)
         });
 
-        return Ok("Login realizado com sucesso");
+        return Ok(new
+        {
+            message = "Login realizado com sucesso",
+            userId = user.id
+        });
+
     }
 
     [HttpGet("id/{id}")]
