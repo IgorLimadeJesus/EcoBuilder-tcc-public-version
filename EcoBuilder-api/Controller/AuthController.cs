@@ -38,7 +38,8 @@ public class AuthController : ControllerBase
             {
                 name = userDto.name,
                 email = userDto.email,
-                password_hash = SenhaHash
+                password_hash = SenhaHash,
+                isSubscriber = false
             };
             
             await _userRepository.CreateUser(userModel);
@@ -87,4 +88,26 @@ public class AuthController : ControllerBase
 
         return Ok("Login realizado com sucesso");
     }
+
+    [HttpGet("id/{id}")]
+    public async Task<ActionResult<UserModel>> GetUserById(Guid id)
+    {
+        try
+        {
+            var user = await _userRepository.GetUserById(id);
+            if (user == null)
+            {
+                return NotFound("Usuário não encontrado");
+            }
+
+            return Ok(user);
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine(e);
+            throw;
+        }
+    }
+
+    
 }

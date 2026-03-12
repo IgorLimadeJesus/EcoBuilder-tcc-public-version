@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("EcoBuilder-api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+42f72429914b5c78d1a16f24993522610108ffe9")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e2d306f145db1abf24110126a3d0df63ad2abf5a")]
 [assembly: System.Reflection.AssemblyProductAttribute("EcoBuilder-api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("EcoBuilder-api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

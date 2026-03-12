@@ -22,8 +22,13 @@ public class UserRepository : IUserRepository
         return user;
     }
 
-    public Task<UserModel> GetUserByEmail(string email)
+    public async Task<UserModel> GetUserByEmail(string email)
     {
-        return _dbcontext.Users.FirstOrDefaultAsync(u => u.email == email);
+        return await _dbcontext.Users.FirstOrDefaultAsync(u => u.email == email);
+    }
+
+    public async Task<UserModel> GetUserById(Guid id)
+    {
+        return await _dbcontext.Users.FirstOrDefaultAsync(u => u.id == id);
     }
 }
