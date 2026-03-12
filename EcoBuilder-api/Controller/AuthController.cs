@@ -108,6 +108,54 @@ public class AuthController : ControllerBase
             throw;
         }
     }
+    
+[HttpPost("logout")]
+    public async Task<IActionResult> Logout()
+    {
+        try
+        {
+            // 1) Tenta obter token do cookie
+            var token = Request.Cookies["ecobuilder_token"];
+    
+            // 2) Fallback: Authorization: Bearer <token>
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                var authHeader = Request.Headers.Authorization.ToString();
+                if (!string.IsNullOrWhiteSpace(authHeader) &&
+                    authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                {
+                    token = authHeader.Substring("Bearer ".Length).Trim();
+                }
+            }
+    
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return BadRequest("Token não encontrado");
+            }
+    
+            // 3) Remove sessão ativa no banco
+            var session = _dbContext.Sessions.FirstOrDefault(s => s.Token == token);
+            if (session != null)
+            {
+                _dbContext.Sessions.Remove(session);
+                await _dbContext.SaveChangesAsync();
+            }
+    
+            // 4) Remove cookie no client
+            Response.Cookies.Delete("ecobuilder_token", new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.Strict
+            });
+    
+            return Ok("Logout realizado com sucesso");
+        }
+        catch (Exception e)
+        {
+            return StatusCode(500, $"Erro ao realizar logout: {e.Message}");
+        }
+    }
 
     
 }
