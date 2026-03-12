@@ -13,16 +13,14 @@ builder.Services.AddControllers();
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowAll", policy =>
+    options.AddPolicy("AllowFrontend", policy =>
     {
         policy.WithOrigins(
-                "https://ecobuilder.shop",
-                "https://api.ecobuilder.shop",
-                "http://localhost:5173",
-                "http://localhost:3000"
+                "http://localhost:3000",
+                "https://ecobuilder.shop"
             )
-            .AllowAnyMethod()
             .AllowAnyHeader()
+            .AllowAnyMethod()
             .AllowCredentials();
     });
 });
@@ -45,8 +43,9 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseCors("AllowAll");
-app.UseHttpsRedirection();
+app.UseForwardedHeaders();
+app.UseRouting();
+app.UseCors("AllowFrontend");
 app.MapControllers();
 app.MapGet("/listen", () => "Api escutando" );
 
