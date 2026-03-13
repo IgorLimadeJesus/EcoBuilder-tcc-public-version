@@ -25,6 +25,22 @@ public class BillingController : ControllerBase
         _config                 = config;
     }
 
+    // Mapeia status da Stripe para os valores aceitos pelo banco
+    // CHECK: status IN ('active', 'inactive', 'cancelled', 'past_due')
+    private static string MapStripeStatus(string stripeStatus) => stripeStatus switch
+    {
+        "active"             => "active",
+        "trialing"           => "active",    // trial = ativo
+        "past_due"           => "past_due",
+        "canceled"           => "cancelled",
+        "cancelled"          => "cancelled",
+        "unpaid"             => "past_due",
+        "incomplete"         => "inactive",
+        "incomplete_expired" => "inactive",
+        "paused"             => "inactive",
+        _                    => "inactive"
+    };
+
     // POST /api/billing/create-checkout-session
     // Body: { "userId": "guid", "successUrl": "...", "cancelUrl": "..." }
     [HttpPost("create-checkout-session")]
@@ -64,7 +80,7 @@ public class BillingController : ControllerBase
                 {
                     UserId           = req.UserId,
                     StripeCustomerId = customerId,
-                    Status           = "pending",
+                    Status           = "inactive",  // aguardando pagamento
                     PlanType         = "premium"
                 });
             }
@@ -125,14 +141,14 @@ public class BillingController : ControllerBase
     {
         var sub = await _subscriptionRepository.GetByUserId(userId);
         if (sub == null)
-            return Ok(new { status = "none", isActive = false });
+            return Ok(new { status = "inactive", isActive = false });
 
         return Ok(new
         {
-            status       = sub.Status,
-            planType     = sub.PlanType,
-            expiresAt    = sub.ExpiresAt,
-            isActive     = sub.Status == "active" || sub.Status == "trialing"
+            status    = sub.Status,
+            planType  = sub.PlanType,
+            expiresAt = sub.ExpiresAt,
+            isActive  = sub.Status == "active"
         });
     }
 
@@ -168,7 +184,7 @@ public class BillingController : ControllerBase
 
             await _subscriptionRepository.UpsertByStripeId(stripeSub.Id, new SubscriptionUpdate
             {
-                Status               = stripeSub.Status,
+                Status               = MapStripeStatus(stripeSub.Status),
                 StripeCustomerId     = stripeSub.CustomerId,
                 StripeSubscriptionId = stripeSub.Id,
                 ExpiresAt            = stripeSub.CancelAt == default ? null : stripeSub.CancelAt
@@ -177,7 +193,7 @@ public class BillingController : ControllerBase
             // Atualiza isSubscriber no user
             if (userId != Guid.Empty)
             {
-                var isActive = stripeSub.Status is "active" or "trialing";
+                var isActive = MapStripeStatus(stripeSub.Status) == "active";
                 await _userRepository.UpdateIsSubscriber(userId, isActive);
             }
         }
