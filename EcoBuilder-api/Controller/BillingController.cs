@@ -178,7 +178,6 @@ public class BillingController : ControllerBase
         {
             var stripeSub = (Subscription)stripeEvent.Data.Object;
 
-            // Obtém userId dos metadados
             stripeSub.Metadata.TryGetValue("userId", out var userIdStr);
             var userId = Guid.TryParse(userIdStr, out var uid) ? uid : Guid.Empty;
 
@@ -190,11 +189,51 @@ public class BillingController : ControllerBase
                 ExpiresAt            = stripeSub.CancelAt == default ? null : stripeSub.CancelAt
             });
 
-            // Atualiza isSubscriber no user
             if (userId != Guid.Empty)
             {
                 var isActive = MapStripeStatus(stripeSub.Status) == "active";
                 await _userRepository.UpdateIsSubscriber(userId, isActive);
+            }
+        }
+
+        // Pagamento de fatura confirmado — ativa a assinatura
+        if (stripeEvent.Type == "invoice.payment_succeeded")
+        {
+            var invoice       = (Invoice)stripeEvent.Data.Object;
+            var subscriptionId = invoice.Parent?.SubscriptionDetails?.SubscriptionId;
+
+            if (!string.IsNullOrWhiteSpace(subscriptionId))
+            {
+                await _subscriptionRepository.UpsertByStripeId(subscriptionId, new SubscriptionUpdate
+                {
+                    Status           = "active",
+                    StripeCustomerId = invoice.CustomerId
+                });
+
+                // Busca userId pelo StripeCustomerId para atualizar isSubscriber
+                var sub = await _subscriptionRepository.GetByStripeSubscriptionId(subscriptionId);
+                if (sub != null && sub.UserId != Guid.Empty)
+                    await _userRepository.UpdateIsSubscriber(sub.UserId, true);
+            }
+        }
+
+        // Pagamento de fatura falhou — marca como past_due
+        if (stripeEvent.Type == "invoice.payment_failed")
+        {
+            var invoice        = (Invoice)stripeEvent.Data.Object;
+            var subscriptionId = invoice.Parent?.SubscriptionDetails?.SubscriptionId;
+
+            if (!string.IsNullOrWhiteSpace(subscriptionId))
+            {
+                await _subscriptionRepository.UpsertByStripeId(subscriptionId, new SubscriptionUpdate
+                {
+                    Status           = "past_due",
+                    StripeCustomerId = invoice.CustomerId
+                });
+
+                var sub = await _subscriptionRepository.GetByStripeSubscriptionId(subscriptionId);
+                if (sub != null && sub.UserId != Guid.Empty)
+                    await _userRepository.UpdateIsSubscriber(sub.UserId, false);
             }
         }
 
