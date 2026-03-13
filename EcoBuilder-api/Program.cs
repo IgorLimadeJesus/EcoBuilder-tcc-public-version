@@ -3,6 +3,7 @@ using EcoBuilder_api.Repositorys;
 using EcoBuilder_api.Repositorys.Interfaces;
 using EcoBuilder_api.Services;
 using EcoBuilder_api.Services.Interfaces;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Stripe;
 
@@ -48,7 +49,10 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseForwardedHeaders();
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+});
 app.UseRouting();
 app.UseCors("AllowFrontend");
 app.MapControllers();

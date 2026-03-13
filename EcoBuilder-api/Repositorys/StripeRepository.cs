@@ -67,16 +67,22 @@ public class StripeRepository : IStripeRepository
 
         if (subscription == null)
         {
+            // Tenta achar pelo customerId para vincular ao userId correto
             var byCustomer = update.StripeCustomerId != null
                 ? await _dbContext.Subscriptions.FirstOrDefaultAsync(
                     s => s.StripeCustomerId == update.StripeCustomerId)
                 : null;
 
+            // Prioridade: userId do update > userId do customer existente
+            var resolvedUserId = update.UserId
+                ?? byCustomer?.UserId
+                ?? Guid.Empty;
+
             _dbContext.Subscriptions.Add(new SubscriptionModel
             {
                 Id                   = Guid.NewGuid(),
-                UserId               = byCustomer?.UserId ?? Guid.Empty,
-                Status               = update.Status               ?? "active",
+                UserId               = resolvedUserId,
+                Status               = update.Status               ?? "inactive",
                 StripeCustomerId     = update.StripeCustomerId,
                 StripeSubscriptionId = stripeSubscriptionId,
                 ExpiresAt            = update.ExpiresAt,
@@ -92,6 +98,8 @@ public class StripeRepository : IStripeRepository
             if (update.StripeCustomerId     != null) subscription.StripeCustomerId     = update.StripeCustomerId;
             if (update.StripeSubscriptionId != null) subscription.StripeSubscriptionId = update.StripeSubscriptionId;
             if (update.ExpiresAt            != null) subscription.ExpiresAt            = update.ExpiresAt;
+            if (update.UserId.HasValue && subscription.UserId == Guid.Empty)
+                subscription.UserId = update.UserId.Value;
             subscription.UpdatedAt = DateTime.UtcNow;
         }
 

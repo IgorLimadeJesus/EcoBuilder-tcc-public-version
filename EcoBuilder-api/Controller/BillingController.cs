@@ -14,15 +14,18 @@ public class BillingController : ControllerBase
     private readonly IStripeRepository _subscriptionRepository;
     private readonly IUserRepository   _userRepository;
     private readonly IConfiguration    _config;
+    private readonly ILogger<BillingController> _logger;
 
     public BillingController(
         IStripeRepository subscriptionRepository,
         IUserRepository   userRepository,
-        IConfiguration    config)
+        IConfiguration    config,
+        ILogger<BillingController> logger)
     {
         _subscriptionRepository = subscriptionRepository;
         _userRepository         = userRepository;
         _config                 = config;
+        _logger                 = logger;
     }
 
     // Mapeia status da Stripe para os valores aceitos pelo banco
@@ -159,19 +162,34 @@ public class BillingController : ControllerBase
         var json   = await new StreamReader(HttpContext.Request.Body).ReadToEndAsync();
         var secret = _config["Stripe:WebhookSecret"];
 
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            _logger.LogError("Stripe:WebhookSecret não configurado.");
+            return StatusCode(500, "Webhook secret não configurado");
+        }
+
         Event stripeEvent;
         try
         {
             stripeEvent = EventUtility.ConstructEvent(
                 json,
                 Request.Headers["Stripe-Signature"],
-                secret
+                secret,
+                throwOnApiVersionMismatch: false
             );
         }
-        catch
+        catch (StripeException ex)
         {
-            return BadRequest("Webhook inválido");
+            _logger.LogError("Webhook inválido: {Message}", ex.Message);
+            return BadRequest($"Webhook inválido: {ex.Message}");
         }
+        catch (Exception ex)
+        {
+            _logger.LogError("Erro inesperado no webhook: {Message}", ex.Message);
+            return BadRequest($"Erro inesperado: {ex.Message}");
+        }
+
+        _logger.LogInformation("Webhook recebido: {Type}", stripeEvent.Type);
 
         if (stripeEvent.Type == "customer.subscription.created" ||
             stripeEvent.Type == "customer.subscription.updated")
@@ -181,12 +199,16 @@ public class BillingController : ControllerBase
             stripeSub.Metadata.TryGetValue("userId", out var userIdStr);
             var userId = Guid.TryParse(userIdStr, out var uid) ? uid : Guid.Empty;
 
+            // current_period_end fica no SubscriptionItem na API v2026
+            var periodEnd = stripeSub.Items?.Data?.FirstOrDefault()?.CurrentPeriodEnd;
+
             await _subscriptionRepository.UpsertByStripeId(stripeSub.Id, new SubscriptionUpdate
             {
                 Status               = MapStripeStatus(stripeSub.Status),
                 StripeCustomerId     = stripeSub.CustomerId,
                 StripeSubscriptionId = stripeSub.Id,
-                ExpiresAt            = stripeSub.CancelAt == default ? null : stripeSub.CancelAt
+                ExpiresAt            = periodEnd == default ? null : periodEnd,
+                UserId               = userId != Guid.Empty ? userId : null
             });
 
             if (userId != Guid.Empty)
