@@ -1,0 +1,197 @@
+﻿using EcoBuilder_api.Objects.DTOs;
+using EcoBuilder_api.Objects.Models;
+using EcoBuilder_api.Repositorys.Interfaces;
+using Microsoft.AspNetCore.Mvc;
+using Stripe;
+using Stripe.Checkout;
+
+namespace EcoBuilder_api.Controller;
+
+[Route("api/[controller]")]
+[ApiController]
+public class BillingController : ControllerBase
+{
+    private readonly IStripeRepository _subscriptionRepository;
+    private readonly IUserRepository   _userRepository;
+    private readonly IConfiguration    _config;
+
+    public BillingController(
+        IStripeRepository subscriptionRepository,
+        IUserRepository   userRepository,
+        IConfiguration    config)
+    {
+        _subscriptionRepository = subscriptionRepository;
+        _userRepository         = userRepository;
+        _config                 = config;
+    }
+
+    // POST /api/billing/create-checkout-session
+    // Body: { "userId": "guid", "successUrl": "...", "cancelUrl": "..." }
+    [HttpPost("create-checkout-session")]
+    public async Task<IActionResult> CreateCheckoutSession([FromBody] CreateCheckoutRequest req)
+    {
+        var user = await _userRepository.GetUserById(req.UserId);
+        if (user == null) return NotFound("Usuário não encontrado");
+
+        // Cria ou reutiliza Customer na Stripe
+        var sub = await _subscriptionRepository.GetByUserId(req.UserId);
+        string? customerId = sub?.StripeCustomerId;
+
+        if (string.IsNullOrWhiteSpace(customerId))
+        {
+            var customerService = new CustomerService();
+            var customer = await customerService.CreateAsync(new CustomerCreateOptions
+            {
+                Email = user.email,
+                Name  = user.name,
+                Metadata = new Dictionary<string, string>
+                {
+                    { "userId", user.id.ToString() }
+                }
+            });
+            customerId = customer.Id;
+
+            // Salva o customerId na assinatura existente (ou cria uma linha)
+            if (sub != null)
+            {
+                await _subscriptionRepository.UpdateByStripeId(
+                    sub.StripeSubscriptionId ?? "",
+                    new SubscriptionUpdate { StripeCustomerId = customerId });
+            }
+            else
+            {
+                await _subscriptionRepository.CreateAsync(new SubscriptionModel
+                {
+                    UserId           = req.UserId,
+                    StripeCustomerId = customerId,
+                    Status           = "pending",
+                    PlanType         = "premium"
+                });
+            }
+        }
+
+        var options = new SessionCreateOptions
+        {
+            Customer           = customerId,
+            PaymentMethodTypes = new List<string> { "card" },
+            LineItems = new List<SessionLineItemOptions>
+            {
+                new()
+                {
+                    Price    = _config["Stripe:MonthlyPriceId"],
+                    Quantity = 1
+                }
+            },
+            Mode               = "subscription",
+            SuccessUrl         = req.SuccessUrl,
+            CancelUrl          = req.CancelUrl,
+            SubscriptionData   = new SessionSubscriptionDataOptions
+            {
+                Metadata = new Dictionary<string, string>
+                {
+                    { "userId", req.UserId.ToString() }
+                }
+            }
+        };
+
+        var sessionService = new SessionService();
+        var session        = await sessionService.CreateAsync(options);
+
+        return Ok(new { url = session.Url });
+    }
+
+    // POST /api/billing/portal
+    // Body: { "userId": "guid", "returnUrl": "..." }
+    [HttpPost("portal")]
+    public async Task<IActionResult> CustomerPortal([FromBody] PortalRequest req)
+    {
+        var sub = await _subscriptionRepository.GetByUserId(req.UserId);
+        if (sub?.StripeCustomerId == null)
+            return NotFound("Assinatura não encontrada");
+
+        var portalService = new Stripe.BillingPortal.SessionService();
+        var session = await portalService.CreateAsync(new Stripe.BillingPortal.SessionCreateOptions
+        {
+            Customer  = sub.StripeCustomerId,
+            ReturnUrl = req.ReturnUrl
+        });
+
+        return Ok(new { url = session.Url });
+    }
+
+    // GET /api/billing/status/{userId}
+    [HttpGet("status/{userId}")]
+    public async Task<IActionResult> GetStatus(Guid userId)
+    {
+        var sub = await _subscriptionRepository.GetByUserId(userId);
+        if (sub == null)
+            return Ok(new { status = "none", isActive = false });
+
+        return Ok(new
+        {
+            status       = sub.Status,
+            planType     = sub.PlanType,
+            expiresAt    = sub.ExpiresAt,
+            isActive     = sub.Status == "active" || sub.Status == "trialing"
+        });
+    }
+
+    // POST /api/billing/webhook
+    [HttpPost("webhook")]
+    public async Task<IActionResult> Webhook()
+    {
+        var json   = await new StreamReader(HttpContext.Request.Body).ReadToEndAsync();
+        var secret = _config["Stripe:WebhookSecret"];
+
+        Event stripeEvent;
+        try
+        {
+            stripeEvent = EventUtility.ConstructEvent(
+                json,
+                Request.Headers["Stripe-Signature"],
+                secret
+            );
+        }
+        catch
+        {
+            return BadRequest("Webhook inválido");
+        }
+
+        if (stripeEvent.Type == "customer.subscription.created" ||
+            stripeEvent.Type == "customer.subscription.updated")
+        {
+            var stripeSub = (Subscription)stripeEvent.Data.Object;
+
+            // Obtém userId dos metadados
+            stripeSub.Metadata.TryGetValue("userId", out var userIdStr);
+            var userId = Guid.TryParse(userIdStr, out var uid) ? uid : Guid.Empty;
+
+            await _subscriptionRepository.UpsertByStripeId(stripeSub.Id, new SubscriptionUpdate
+            {
+                Status               = stripeSub.Status,
+                StripeCustomerId     = stripeSub.CustomerId,
+                StripeSubscriptionId = stripeSub.Id,
+                ExpiresAt            = stripeSub.CancelAt == default ? null : stripeSub.CancelAt
+            });
+
+            // Atualiza isSubscriber no user
+            if (userId != Guid.Empty)
+            {
+                var isActive = stripeSub.Status is "active" or "trialing";
+                await _userRepository.UpdateIsSubscriber(userId, isActive);
+            }
+        }
+
+        if (stripeEvent.Type == "customer.subscription.deleted")
+        {
+            var stripeSub = (Subscription)stripeEvent.Data.Object;
+            await _subscriptionRepository.UpdateStatus(stripeSub.Id, "cancelled");
+
+            stripeSub.Metadata.TryGetValue("userId", out var userIdStr);
+            if (Guid.TryParse(userIdStr, out var uid))
+                await _userRepository.UpdateIsSubscriber(uid, false);
+        }
+
+        return Ok();
+    }
+}

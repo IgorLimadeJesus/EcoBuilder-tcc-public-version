@@ -32,13 +32,13 @@ public class AuthController : ControllerBase
                 return BadRequest("Email já está em uso");
             }
             
-            var SenhaHash = BCrypt.Net.BCrypt.HashPassword(userDto.password_hash);
+            var senhaHash = BCrypt.Net.BCrypt.HashPassword(userDto.password_hash);
             
             var userModel = new UserModel
             {
                 name = userDto.name,
                 email = userDto.email,
-                password_hash = SenhaHash,
+                password_hash = senhaHash,
                 isSubscriber = false
             };
             

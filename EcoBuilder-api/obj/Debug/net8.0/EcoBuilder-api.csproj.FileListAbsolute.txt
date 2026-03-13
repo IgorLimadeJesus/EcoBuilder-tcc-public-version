@@ -119,3 +119,7 @@ C:\Users\Thanos\RiderProjects\EcoBuilder-api\EcoBuilder-api\obj\Debug\net8.0\Eco
 C:\Users\Thanos\RiderProjects\EcoBuilder-api\EcoBuilder-api\obj\Debug\net8.0\EcoBuilder-api.genruntimeconfig.cache
 C:\Users\Thanos\RiderProjects\EcoBuilder-api\EcoBuilder-api\obj\Debug\net8.0\ref\EcoBuilder-api.dll
 C:\Users\Thanos\RiderProjects\EcoBuilder-api\EcoBuilder-api\obj\Debug\net8.0\EcoBuilder-api.sourcelink.json
+C:\Users\Thanos\RiderProjects\EcoBuilder-api\EcoBuilder-api\bin\Debug\net8.0\Newtonsoft.Json.dll
+C:\Users\Thanos\RiderProjects\EcoBuilder-api\EcoBuilder-api\bin\Debug\net8.0\Stripe.net.dll
+C:\Users\Thanos\RiderProjects\EcoBuilder-api\EcoBuilder-api\bin\Debug\net8.0\System.Configuration.ConfigurationManager.dll
+C:\Users\Thanos\RiderProjects\EcoBuilder-api\EcoBuilder-api\bin\Debug\net8.0\System.Security.Cryptography.ProtectedData.dll

@@ -4,6 +4,7 @@ using EcoBuilder_api.Repositorys.Interfaces;
 using EcoBuilder_api.Services;
 using EcoBuilder_api.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Stripe;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -32,8 +33,12 @@ builder.Services.AddDbContext<EcoBuilderDBContext>(options =>
     options.UseNpgsql(connectionString));
 
 builder.Services.AddScoped<IUserRepository, UserRepository>();
-builder.Services.AddScoped<IUserRepository, UserRepository>();
-builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<IStripeRepository, StripeRepository>();
+builder.Services.AddScoped<ITokenService, EcoBuilder_api.Services.TokenService>();
+
+// Configura Stripe
+StripeConfiguration.ApiKey = builder.Configuration["Stripe:SecretKey"]
+    ?? throw new InvalidOperationException("Stripe:SecretKey not configured.");
 
 var app = builder.Build();
 

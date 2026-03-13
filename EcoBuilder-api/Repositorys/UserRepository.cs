@@ -22,13 +22,22 @@ public class UserRepository : IUserRepository
         return user;
     }
 
-    public async Task<UserModel> GetUserByEmail(string email)
+    public async Task<UserModel?> GetUserByEmail(string email)
     {
         return await _dbcontext.Users.FirstOrDefaultAsync(u => u.email == email);
     }
 
-    public async Task<UserModel> GetUserById(Guid id)
+    public async Task<UserModel?> GetUserById(Guid id)
     {
         return await _dbcontext.Users.FirstOrDefaultAsync(u => u.id == id);
     }
+
+    public async Task UpdateIsSubscriber(Guid userId, bool isSubscriber)
+    {
+        var user = await _dbcontext.Users.FirstOrDefaultAsync(u => u.id == userId);
+        if (user == null) return;
+        user.isSubscriber = isSubscriber;
+        await _dbcontext.SaveChangesAsync();
+    }
 }
+
