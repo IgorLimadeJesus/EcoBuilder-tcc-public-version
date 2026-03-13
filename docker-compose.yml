@@ -18,10 +18,12 @@ services:
       - Jwt__Audience=EcoBuilder
       - Jwt__Subject=EcoBuilderAccessToken
       - Jwt__ExpirationInDays=7
+      - Stripe__SecretKey=${STRIPE_SECRET_KEY}
+      - Stripe__WebhookSecret=${STRIPE_WEBHOOK_SECRET}
+      - Stripe__MonthlyPriceId=${STRIPE_MONTHLY_PRICE_ID}
     networks:
       - ecobuilder-network
 
 networks:
   ecobuilder-network:
     driver: bridge
-
