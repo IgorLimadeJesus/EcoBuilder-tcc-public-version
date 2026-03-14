@@ -157,9 +157,17 @@ public class BillingController : ControllerBase
 
     // POST /api/billing/webhook
     [HttpPost("webhook")]
+    [Consumes("application/json")]
     public async Task<IActionResult> Webhook()
     {
-        var json   = await new StreamReader(HttpContext.Request.Body).ReadToEndAsync();
+        // Lê o body como bytes brutos para preservar a assinatura exata
+        string json;
+        using (var ms = new System.IO.MemoryStream())
+        {
+            await HttpContext.Request.Body.CopyToAsync(ms);
+            json = System.Text.Encoding.UTF8.GetString(ms.ToArray());
+        }
+
         var secret = _config["Stripe:WebhookSecret"];
 
         if (string.IsNullOrWhiteSpace(secret))

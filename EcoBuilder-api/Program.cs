@@ -53,6 +53,14 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
 });
+
+// Garante que o body pode ser lido pelo webhook da Stripe
+app.Use(async (context, next) =>
+{
+    context.Request.EnableBuffering();
+    await next();
+});
+
 app.UseRouting();
 app.UseCors("AllowFrontend");
 app.MapControllers();
