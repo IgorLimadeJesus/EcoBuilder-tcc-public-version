@@ -241,9 +241,7 @@ public class BillingController : ControllerBase
             {
                 var invoice = (Invoice)stripeEvent.Data.Object;
 
-                // SubscriptionId pode estar no topo (SDKs antigos) ou em Parent.SubscriptionDetails
-                var subscriptionId = invoice.SubscriptionId
-                    ?? invoice.Parent?.SubscriptionDetails?.SubscriptionId;
+                var subscriptionId = invoice.Parent?.SubscriptionDetails?.SubscriptionId;
 
                 _logger.LogInformation("invoice.payment_succeeded | customerId={C} | subscriptionId={S}",
                     invoice.CustomerId, subscriptionId ?? "null");
@@ -296,8 +294,7 @@ public class BillingController : ControllerBase
             try
             {
                 var invoice = (Invoice)stripeEvent.Data.Object;
-                var subscriptionId = invoice.SubscriptionId
-                    ?? invoice.Parent?.SubscriptionDetails?.SubscriptionId;
+                var subscriptionId = invoice.Parent?.SubscriptionDetails?.SubscriptionId;
 
                 _logger.LogInformation("invoice.payment_failed | customerId={C} | subscriptionId={S}",
                     invoice.CustomerId, subscriptionId ?? "null");
