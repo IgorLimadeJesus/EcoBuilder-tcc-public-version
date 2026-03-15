@@ -19,7 +19,10 @@ builder.Services.AddCors(options =>
     {
         policy.WithOrigins(
                 "http://localhost:3000",
-                "https://ecobuilder.shop"
+                "https://localhost:3000",
+                "https://ecobuilder.shop",
+                "http://ecobuilder.shop",
+                "https://api.ecobuilder.shop"
             )
             .AllowAnyHeader()
             .AllowAnyMethod()
@@ -61,9 +64,11 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.UseRouting();
 app.UseCors("AllowFrontend");
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
-app.MapGet("/listen", () => "Api escutando" );
+app.MapGet("/listen", () => "Api escutando");
 
 app.Run();

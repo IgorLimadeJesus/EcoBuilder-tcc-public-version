@@ -1,8 +1,8 @@
 ﻿# 📚 EcoBuilder API — Documentação de Endpoints
 
 Base URL:
-- **Local:** `http://localhost:4000`
-- **Produção:** `https://ecobuilder.shop`
+- **Local:** `http://localhost:8080`
+- **Produção:** `https://api.ecobuilder.shop`
 
 ---
 
@@ -18,22 +18,31 @@ Cria uma nova conta de usuário.
 {
   "name": "João Silva",
   "email": "joao@email.com",
-  "password_hash": "suaSenha123"
+  "password_hash": "suaSenha123",
+  "empresa": "Minha Empresa Ltda"
 }
 ```
+
+> `empresa` é opcional. Se não enviado, salva como string vazia.
 
 **Respostas:**
 | Status | Descrição |
 |--------|-----------|
 | `200` | `"Usuário registrado com sucesso"` |
 | `400` | `"Email já está em uso"` |
+| `500` | Erro interno com mensagem |
 
 **Exemplo (fetch):**
 ```js
-await fetch('https://ecobuilder.shop/api/auth/register', {
+await fetch('https://api.ecobuilder.shop/api/auth/register', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ name: 'João', email: 'joao@email.com', password_hash: 'senha123' })
+  body: JSON.stringify({
+    name: 'João',
+    email: 'joao@email.com',
+    password_hash: 'senha123',
+    empresa: 'Minha Empresa'
+  })
 })
 ```
 
@@ -68,10 +77,10 @@ Autentica o usuário. Retorna o `userId` e define o cookie `ecobuilder_token` (H
 
 **Exemplo (fetch):**
 ```js
-await fetch('https://ecobuilder.shop/api/auth/login', {
+await fetch('https://api.ecobuilder.shop/api/auth/login', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  credentials: 'include', // necessário para receber o cookie
+  credentials: 'include',
   body: JSON.stringify({ email: 'joao@email.com', password: 'senha123' })
 })
 ```
@@ -100,7 +109,7 @@ Authorization: Bearer <token>
 
 **Exemplo (fetch):**
 ```js
-await fetch('https://ecobuilder.shop/api/auth/logout', {
+await fetch('https://api.ecobuilder.shop/api/auth/logout', {
   method: 'POST',
   credentials: 'include'
 })
@@ -108,7 +117,37 @@ await fetch('https://ecobuilder.shop/api/auth/logout', {
 
 ---
 
-### 4. Buscar usuário por ID
+### 4. Verificar sessão
+**`GET /api/auth/check`**
+
+Verifica se o cookie de sessão é válido. Usado pelo frontend para saber se o usuário está logado.
+
+**Respostas:**
+| Status | Descrição |
+|--------|-----------|
+| `200` | Sessão válida — retorna `{ userId }` |
+| `401` | Não autenticado ou sessão expirada |
+
+**Resposta `200`:**
+```json
+{
+  "userId": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+}
+```
+
+**Exemplo (fetch):**
+```js
+const res = await fetch('https://api.ecobuilder.shop/api/auth/check', {
+  credentials: 'include'
+})
+if (res.ok) {
+  const { userId } = await res.json()
+}
+```
+
+---
+
+### 5. Buscar usuário por ID
 **`GET /api/auth/id/{userId}`**
 
 Retorna os dados de um usuário pelo ID.
@@ -122,7 +161,8 @@ Retorna os dados de um usuário pelo ID.
   "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
   "name": "João Silva",
   "email": "joao@email.com",
-  "isSubscriber": false
+  "isSubscriber": false,
+  "empresa": "Minha Empresa Ltda"
 }
 ```
 
@@ -134,7 +174,7 @@ Retorna os dados de um usuário pelo ID.
 
 **Exemplo (fetch):**
 ```js
-await fetch('https://ecobuilder.shop/api/auth/id/3fa85f64-5717-4562-b3fc-2c963f66afa6', {
+await fetch('https://api.ecobuilder.shop/api/auth/id/3fa85f64-5717-4562-b3fc-2c963f66afa6', {
   credentials: 'include'
 })
 ```
@@ -143,7 +183,7 @@ await fetch('https://ecobuilder.shop/api/auth/id/3fa85f64-5717-4562-b3fc-2c963f6
 
 ## 💳 Assinatura — `/api/billing`
 
-### 5. Criar sessão de checkout
+### 6. Criar sessão de checkout
 **`POST /api/billing/create-checkout-session`**
 
 Gera um link de pagamento da Stripe para o usuário assinar o plano premium.
@@ -172,7 +212,7 @@ Gera um link de pagamento da Stripe para o usuário assinar o plano premium.
 
 **Exemplo (fetch):**
 ```js
-const res = await fetch('https://ecobuilder.shop/api/billing/create-checkout-session', {
+const res = await fetch('https://api.ecobuilder.shop/api/billing/create-checkout-session', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   credentials: 'include',
@@ -183,12 +223,12 @@ const res = await fetch('https://ecobuilder.shop/api/billing/create-checkout-ses
   })
 })
 const { url } = await res.json()
-window.location.href = url // redireciona para o checkout
+window.location.href = url
 ```
 
 ---
 
-### 6. Portal do cliente (gerenciar assinatura)
+### 7. Portal do cliente (gerenciar assinatura)
 **`POST /api/billing/portal`**
 
 Gera um link do Customer Portal da Stripe, onde o usuário pode alterar ou cancelar a própria assinatura.
@@ -216,7 +256,7 @@ Gera um link do Customer Portal da Stripe, onde o usuário pode alterar ou cance
 
 **Exemplo (fetch):**
 ```js
-const res = await fetch('https://ecobuilder.shop/api/billing/portal', {
+const res = await fetch('https://api.ecobuilder.shop/api/billing/portal', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   credentials: 'include',
@@ -231,7 +271,7 @@ window.location.href = url
 
 ---
 
-### 7. Status da assinatura
+### 8. Status da assinatura
 **`GET /api/billing/status/{userId}`**
 
 Retorna o status atual da assinatura do usuário.
@@ -260,13 +300,13 @@ Retorna o status atual da assinatura do usuário.
 | `status` | Significado |
 |----------|-------------|
 | `inactive` | Nunca assinou ou pagamento incompleto |
-| `active` | Assinatura ativa (inclui período de trial) |
+| `active` | Assinatura ativa |
 | `past_due` | Pagamento atrasado |
 | `cancelled` | Assinatura cancelada |
 
 **Exemplo (fetch):**
 ```js
-const res = await fetch('https://ecobuilder.shop/api/billing/status/3fa85f64-5717-4562-b3fc-2c963f66afa6', {
+const res = await fetch('https://api.ecobuilder.shop/api/billing/status/3fa85f64-5717-4562-b3fc-2c963f66afa6', {
   credentials: 'include'
 })
 const data = await res.json()
@@ -275,7 +315,7 @@ console.log(data.isActive) // true ou false
 
 ---
 
-### 8. Webhook da Stripe
+### 9. Webhook da Stripe
 **`POST /api/billing/webhook`**
 
 Endpoint exclusivo para uso da Stripe. **Não chamar manualmente.**
@@ -291,20 +331,13 @@ Eventos escutados:
 | `customer.subscription.deleted` | Marca como `cancelled` + `isSubscriber = false` |
 
 > Configure no Dashboard da Stripe → **Developers → Webhooks → Add endpoint**
-> URL: `https://ecobuilder.shop/api/billing/webhook`
->
-> Selecione os eventos:
-> - `invoice.payment_succeeded`
-> - `invoice.payment_failed`
-> - `customer.subscription.created`
-> - `customer.subscription.updated`
-> - `customer.subscription.deleted`
+> URL: `https://api.ecobuilder.shop/api/billing/webhook`
 
 ---
 
 ## 🛠️ Health Check
 
-### 9. Verificar se a API está online
+### 10. Verificar se a API está online
 **`GET /listen`**
 
 **Resposta `200`:**
@@ -328,4 +361,3 @@ No **Axios**, configure globalmente:
 ```js
 axios.defaults.withCredentials = true
 ```
-

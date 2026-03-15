@@ -49,7 +49,7 @@ public class AuthController : ControllerBase
         }
         catch (Exception e)
         {
-            throw new Exception("Erro ao registrar usuário: " + e.Message);
+            return StatusCode(500, $"Erro ao registrar usuário: {e.Message}");
         }
     }
 
@@ -102,20 +102,44 @@ public class AuthController : ControllerBase
         {
             var user = await _userRepository.GetUserById(id);
             if (user == null)
-            {
                 return NotFound("Usuário não encontrado");
-            }
-
             return Ok(user);
         }
         catch (Exception e)
         {
-            Console.WriteLine(e);
-            throw;
+            return StatusCode(500, $"Erro ao buscar usuário: {e.Message}");
         }
     }
-    
-[HttpPost("logout")]
+
+    // GET /api/auth/check
+    [HttpGet("check")]
+    public IActionResult Check()
+    {
+        var token = Request.Cookies["ecobuilder_token"];
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            var authHeader = Request.Headers.Authorization.ToString();
+            if (!string.IsNullOrWhiteSpace(authHeader) &&
+                authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                token = authHeader.Substring("Bearer ".Length).Trim();
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(token))
+            return Unauthorized("Não autenticado");
+
+        var session = _dbContext.Sessions
+            .FirstOrDefault(s => s.Token == token && s.ExpiresAt > DateTime.UtcNow);
+
+        if (session == null)
+            return Unauthorized("Sessão expirada ou inválida");
+
+        return Ok(new { userId = session.UserId });
+    }
+
+    [HttpPost("logout")]
     public async Task<IActionResult> Logout()
     {
         try
