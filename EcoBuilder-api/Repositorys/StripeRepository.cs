@@ -67,30 +67,46 @@ public class StripeRepository : IStripeRepository
 
         if (subscription == null)
         {
-            // Tenta achar pelo customerId para vincular ao userId correto
+            // Tenta achar por customerId para vincular ao registro existente
             var byCustomer = update.StripeCustomerId != null
                 ? await _dbContext.Subscriptions.FirstOrDefaultAsync(
                     s => s.StripeCustomerId == update.StripeCustomerId)
                 : null;
 
-            // Prioridade: userId do update > userId do customer existente
-            var resolvedUserId = update.UserId
-                ?? byCustomer?.UserId
-                ?? Guid.Empty;
-
-            _dbContext.Subscriptions.Add(new SubscriptionModel
+            if (byCustomer != null)
             {
-                Id                   = Guid.NewGuid(),
-                UserId               = resolvedUserId,
-                Status               = update.Status               ?? "inactive",
-                StripeCustomerId     = update.StripeCustomerId,
-                StripeSubscriptionId = stripeSubscriptionId,
-                ExpiresAt            = update.ExpiresAt,
-                PlanType             = "premium",
-                StartedAt            = DateTime.UtcNow,
-                CreatedAt            = DateTime.UtcNow,
-                UpdatedAt            = DateTime.UtcNow
-            });
+                // Atualiza o registro existente vinculado ao customer
+                if (update.Status               != null) byCustomer.Status               = update.Status;
+                byCustomer.StripeSubscriptionId = stripeSubscriptionId;
+                if (update.ExpiresAt            != null) byCustomer.ExpiresAt            = update.ExpiresAt;
+                if (update.UserId.HasValue && byCustomer.UserId == Guid.Empty)
+                    byCustomer.UserId = update.UserId.Value;
+                byCustomer.UpdatedAt = DateTime.UtcNow;
+            }
+            else
+            {
+                // Só cria novo registro se tiver um UserId válido (evita violar FK)
+                var resolvedUserId = update.UserId ?? Guid.Empty;
+                if (resolvedUserId == Guid.Empty)
+                {
+                    // Sem userId válido, não conseguimos inserir — loga e ignora
+                    return;
+                }
+
+                _dbContext.Subscriptions.Add(new SubscriptionModel
+                {
+                    Id                   = Guid.NewGuid(),
+                    UserId               = resolvedUserId,
+                    Status               = update.Status               ?? "inactive",
+                    StripeCustomerId     = update.StripeCustomerId,
+                    StripeSubscriptionId = stripeSubscriptionId,
+                    ExpiresAt            = update.ExpiresAt,
+                    PlanType             = "premium",
+                    StartedAt            = DateTime.UtcNow,
+                    CreatedAt            = DateTime.UtcNow,
+                    UpdatedAt            = DateTime.UtcNow
+                });
+            }
         }
         else
         {

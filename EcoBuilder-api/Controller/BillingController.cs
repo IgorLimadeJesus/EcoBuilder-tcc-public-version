@@ -210,27 +210,61 @@ public class BillingController : ControllerBase
         if (stripeEvent.Type == "customer.subscription.created" ||
             stripeEvent.Type == "customer.subscription.updated")
         {
-            var stripeSub = (Subscription)stripeEvent.Data.Object;
-
-            stripeSub.Metadata.TryGetValue("userId", out var userIdStr);
-            var userId = Guid.TryParse(userIdStr, out var uid) ? uid : Guid.Empty;
-
-            // current_period_end fica no SubscriptionItem na API v2026
-            var periodEnd = stripeSub.Items?.Data?.FirstOrDefault()?.CurrentPeriodEnd;
-
-            await _subscriptionRepository.UpsertByStripeId(stripeSub.Id, new SubscriptionUpdate
+            try
             {
-                Status               = MapStripeStatus(stripeSub.Status),
-                StripeCustomerId     = stripeSub.CustomerId,
-                StripeSubscriptionId = stripeSub.Id,
-                ExpiresAt            = periodEnd == default ? null : periodEnd,
-                UserId               = userId != Guid.Empty ? userId : null
-            });
+                var doc    = System.Text.Json.JsonDocument.Parse(json);
+                var subObj = doc.RootElement.GetProperty("data").GetProperty("object");
 
-            if (userId != Guid.Empty)
+                var subId      = subObj.TryGetProperty("id",          out var idProp)  ? idProp.GetString()  : null;
+                var customerId = subObj.TryGetProperty("customer",    out var cProp)   ? cProp.GetString()   : null;
+                var status     = subObj.TryGetProperty("status",      out var sProp)   ? sProp.GetString()   : null;
+
+                // userId fica em metadata.userId
+                Guid? userId = null;
+                if (subObj.TryGetProperty("metadata", out var metaEl)
+                    && metaEl.TryGetProperty("userId", out var userIdEl)
+                    && Guid.TryParse(userIdEl.GetString(), out var parsedUid))
+                {
+                    userId = parsedUid;
+                }
+
+                // current_period_end fica em items.data[0].current_period_end na API v2026
+                DateTime? periodEnd = null;
+                if (subObj.TryGetProperty("items", out var itemsEl)
+                    && itemsEl.TryGetProperty("data", out var itemsData)
+                    && itemsData.GetArrayLength() > 0
+                    && itemsData[0].TryGetProperty("current_period_end", out var periodEndEl)
+                    && periodEndEl.TryGetInt64(out var periodEndTs))
+                {
+                    periodEnd = DateTimeOffset.FromUnixTimeSeconds(periodEndTs).UtcDateTime;
+                }
+
+                _logger.LogInformation("{Type} | subId={S} | customerId={C} | status={St} | userId={U}",
+                    stripeEvent.Type, subId ?? "null", customerId ?? "null", status ?? "null", userId?.ToString() ?? "null");
+
+                if (!string.IsNullOrWhiteSpace(subId))
+                {
+                    var mappedStatus = MapStripeStatus(status ?? "");
+                    await _subscriptionRepository.UpsertByStripeId(subId, new SubscriptionUpdate
+                    {
+                        Status               = mappedStatus,
+                        StripeCustomerId     = customerId,
+                        StripeSubscriptionId = subId,
+                        ExpiresAt            = periodEnd,
+                        UserId               = userId
+                    });
+
+                    if (userId.HasValue && userId.Value != Guid.Empty)
+                    {
+                        var isActive = mappedStatus == "active";
+                        await _userRepository.UpdateIsSubscriber(userId.Value, isActive);
+                    }
+                }
+            }
+            catch (Exception ex)
             {
-                var isActive = MapStripeStatus(stripeSub.Status) == "active";
-                await _userRepository.UpdateIsSubscriber(userId, isActive);
+                _logger.LogError(ex, "Erro ao processar {Type}: {Msg}", stripeEvent.Type, ex.Message);
+                return StatusCode(500, $"Erro interno ao processar {stripeEvent.Type}: {ex.Message}");
             }
         }
 
@@ -289,12 +323,33 @@ public class BillingController : ControllerBase
 
         if (stripeEvent.Type == "customer.subscription.deleted")
         {
-            var stripeSub = (Subscription)stripeEvent.Data.Object;
-            await _subscriptionRepository.UpdateStatus(stripeSub.Id, "cancelled");
+            try
+            {
+                var doc    = System.Text.Json.JsonDocument.Parse(json);
+                var subObj = doc.RootElement.GetProperty("data").GetProperty("object");
+                var subId  = subObj.TryGetProperty("id", out var idProp) ? idProp.GetString() : null;
 
-            stripeSub.Metadata.TryGetValue("userId", out var userIdStr);
-            if (Guid.TryParse(userIdStr, out var uid))
-                await _userRepository.UpdateIsSubscriber(uid, false);
+                if (!string.IsNullOrWhiteSpace(subId))
+                {
+                    await _subscriptionRepository.UpdateStatus(subId, "cancelled");
+
+                    Guid? userId = null;
+                    if (subObj.TryGetProperty("metadata", out var metaEl)
+                        && metaEl.TryGetProperty("userId", out var userIdEl)
+                        && Guid.TryParse(userIdEl.GetString(), out var uid))
+                    {
+                        userId = uid;
+                    }
+
+                    if (userId.HasValue && userId.Value != Guid.Empty)
+                        await _userRepository.UpdateIsSubscriber(userId.Value, false);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erro ao processar customer.subscription.deleted: {Msg}", ex.Message);
+                return StatusCode(500, $"Erro interno ao processar customer.subscription.deleted: {ex.Message}");
+            }
         }
 
         return Ok();
