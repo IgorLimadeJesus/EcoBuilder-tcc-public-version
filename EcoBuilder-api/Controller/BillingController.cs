@@ -235,103 +235,55 @@ public class BillingController : ControllerBase
         }
 
         // Pagamento de fatura confirmado — ativa a assinatura
-        if (stripeEvent.Type == "invoice.payment_succeeded")
+        if (stripeEvent.Type == "invoice.payment_succeeded" ||
+            stripeEvent.Type == "invoice.payment_failed")
         {
             try
             {
-                var invoice = (Invoice)stripeEvent.Data.Object;
+                // Faz o parse direto do JSON bruto para evitar problemas de cast do SDK
+                // com a versão da API 2026-02-25.clover
+                var doc = System.Text.Json.JsonDocument.Parse(json);
+                var dataObj = doc.RootElement.GetProperty("data").GetProperty("object");
 
-                var subscriptionId = invoice.Parent?.SubscriptionDetails?.SubscriptionId;
+                var customerId   = dataObj.TryGetProperty("customer",      out var cProp)   ? cProp.GetString()   : null;
+                var subscriptionId = GetInvoiceSubscriptionId(dataObj);
+                var userId         = GetInvoiceUserId(dataObj);
 
-                _logger.LogInformation("invoice.payment_succeeded | customerId={C} | subscriptionId={S}",
-                    invoice.CustomerId, subscriptionId ?? "null");
+                _logger.LogInformation("{Type} | customerId={C} | subscriptionId={S} | userId={U}",
+                    stripeEvent.Type, customerId ?? "null", subscriptionId ?? "null", userId?.ToString() ?? "null");
 
                 if (!string.IsNullOrWhiteSpace(subscriptionId))
                 {
-                    // Tenta extrair userId dos metadados da fatura
-                    Guid? userId = null;
-                    var meta = invoice.Parent?.SubscriptionDetails?.Metadata;
-                    if (meta != null && meta.TryGetValue("userId", out var userIdStr)
-                        && Guid.TryParse(userIdStr, out var parsedUid))
-                    {
-                        userId = parsedUid;
-                    }
+                    var isSuccess = stripeEvent.Type == "invoice.payment_succeeded";
+                    var newStatus = isSuccess ? "active" : "past_due";
 
                     await _subscriptionRepository.UpsertByStripeId(subscriptionId, new SubscriptionUpdate
                     {
-                        Status           = "active",
-                        StripeCustomerId = invoice.CustomerId,
+                        Status           = newStatus,
+                        StripeCustomerId = customerId,
                         UserId           = userId
                     });
 
-                    // Atualiza isSubscriber — tenta pelo userId extraído, senão pelo banco
                     if (userId.HasValue && userId.Value != Guid.Empty)
                     {
-                        await _userRepository.UpdateIsSubscriber(userId.Value, true);
+                        await _userRepository.UpdateIsSubscriber(userId.Value, isSuccess);
                     }
                     else
                     {
                         var sub = await _subscriptionRepository.GetByStripeSubscriptionId(subscriptionId);
                         if (sub != null && sub.UserId != Guid.Empty)
-                            await _userRepository.UpdateIsSubscriber(sub.UserId, true);
+                            await _userRepository.UpdateIsSubscriber(sub.UserId, isSuccess);
                     }
                 }
                 else
                 {
-                    _logger.LogWarning("invoice.payment_succeeded sem subscriptionId — ignorado.");
+                    _logger.LogWarning("{Type} sem subscriptionId — ignorado.", stripeEvent.Type);
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Erro ao processar invoice.payment_succeeded");
-                return StatusCode(500, "Erro interno ao processar invoice.payment_succeeded");
-            }
-        }
-
-        // Pagamento de fatura falhou — marca como past_due
-        if (stripeEvent.Type == "invoice.payment_failed")
-        {
-            try
-            {
-                var invoice = (Invoice)stripeEvent.Data.Object;
-                var subscriptionId = invoice.Parent?.SubscriptionDetails?.SubscriptionId;
-
-                _logger.LogInformation("invoice.payment_failed | customerId={C} | subscriptionId={S}",
-                    invoice.CustomerId, subscriptionId ?? "null");
-
-                if (!string.IsNullOrWhiteSpace(subscriptionId))
-                {
-                    Guid? userId = null;
-                    var meta = invoice.Parent?.SubscriptionDetails?.Metadata;
-                    if (meta != null && meta.TryGetValue("userId", out var userIdStr)
-                        && Guid.TryParse(userIdStr, out var parsedUid))
-                    {
-                        userId = parsedUid;
-                    }
-
-                    await _subscriptionRepository.UpsertByStripeId(subscriptionId, new SubscriptionUpdate
-                    {
-                        Status           = "past_due",
-                        StripeCustomerId = invoice.CustomerId,
-                        UserId           = userId
-                    });
-
-                    if (userId.HasValue && userId.Value != Guid.Empty)
-                    {
-                        await _userRepository.UpdateIsSubscriber(userId.Value, false);
-                    }
-                    else
-                    {
-                        var sub = await _subscriptionRepository.GetByStripeSubscriptionId(subscriptionId);
-                        if (sub != null && sub.UserId != Guid.Empty)
-                            await _userRepository.UpdateIsSubscriber(sub.UserId, false);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erro ao processar invoice.payment_failed");
-                return StatusCode(500, "Erro interno ao processar invoice.payment_failed");
+                _logger.LogError(ex, "Erro ao processar {Type}: {Msg}", stripeEvent.Type, ex.Message);
+                return StatusCode(500, $"Erro interno ao processar {stripeEvent.Type}: {ex.Message}");
             }
         }
 
@@ -347,4 +299,71 @@ public class BillingController : ControllerBase
 
         return Ok();
     }
+
+    /// <summary>
+    /// Extrai o subscriptionId de um invoice JSON (API 2026-02-25.clover).
+    /// Tenta: parent.subscription_details.subscription → parent.subscription → subscription
+    /// </summary>
+    private static string? GetInvoiceSubscriptionId(System.Text.Json.JsonElement dataObj)
+    {
+        // Caminho novo: data.object.parent.subscription_details.subscription
+        if (dataObj.TryGetProperty("parent", out var parent))
+        {
+            if (parent.TryGetProperty("subscription_details", out var subDetails))
+            {
+                if (subDetails.TryGetProperty("subscription", out var subId))
+                {
+                    var val = subId.GetString();
+                    if (!string.IsNullOrWhiteSpace(val)) return val;
+                }
+            }
+            // Caminho alternativo: data.object.parent.subscription
+            if (parent.TryGetProperty("subscription", out var parentSub))
+            {
+                var val = parentSub.GetString();
+                if (!string.IsNullOrWhiteSpace(val)) return val;
+            }
+        }
+
+        // Fallback antigo: data.object.subscription
+        if (dataObj.TryGetProperty("subscription", out var topSub))
+        {
+            var val = topSub.GetString();
+            if (!string.IsNullOrWhiteSpace(val)) return val;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Extrai o userId dos metadados do invoice JSON.
+    /// Tenta: parent.subscription_details.metadata.userId → lines.data[0].metadata.userId
+    /// </summary>
+    private static Guid? GetInvoiceUserId(System.Text.Json.JsonElement dataObj)
+    {
+        // Caminho: parent.subscription_details.metadata.userId
+        if (dataObj.TryGetProperty("parent", out var parent)
+            && parent.TryGetProperty("subscription_details", out var subDetails)
+            && subDetails.TryGetProperty("metadata", out var meta)
+            && meta.TryGetProperty("userId", out var userIdProp))
+        {
+            if (Guid.TryParse(userIdProp.GetString(), out var uid)) return uid;
+        }
+
+        // Fallback: lines.data[0].metadata.userId
+        if (dataObj.TryGetProperty("lines", out var lines)
+            && lines.TryGetProperty("data", out var linesData)
+            && linesData.GetArrayLength() > 0)
+        {
+            var firstLine = linesData[0];
+            if (firstLine.TryGetProperty("metadata", out var lineMeta)
+                && lineMeta.TryGetProperty("userId", out var lineUserId))
+            {
+                if (Guid.TryParse(lineUserId.GetString(), out var uid)) return uid;
+            }
+        }
+
+        return null;
+    }
 }
+
