@@ -7,4 +7,5 @@ public class UserModel
     public string email { get; set; }
     public string password_hash { get; set; }
     public bool isSubscriber { get; set; } = false;
+    public string? empresa { get; set; }
 }

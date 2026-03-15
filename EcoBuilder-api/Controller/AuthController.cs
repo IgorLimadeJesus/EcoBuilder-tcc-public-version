@@ -39,7 +39,8 @@ public class AuthController : ControllerBase
                 name = userDto.name,
                 email = userDto.email,
                 password_hash = senhaHash,
-                isSubscriber = false
+                isSubscriber = false,
+                empresa = userDto.empresa
             };
             
             await _userRepository.CreateUser(userModel);
