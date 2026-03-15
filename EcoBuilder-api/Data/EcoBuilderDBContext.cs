@@ -75,6 +75,7 @@ public class EcoBuilderDBContext : DbContext
         modelBuilder.Entity<UserModel>(entity =>
         {
             entity.Property(e => e.isSubscriber).HasColumnName("is_subscriber").HasDefaultValue(false);
+            entity.Property(e => e.empresa).HasColumnName("empresa").HasMaxLength(255).HasDefaultValue("");
         });
     }
 }
