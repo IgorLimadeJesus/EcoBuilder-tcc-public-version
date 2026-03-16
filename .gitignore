@@ -1,0 +1,15 @@
+﻿# appsettings
+**/appsettings*.json
+
+# Build
+bin/
+obj/
+
+# Rider / VS
+.idea/
+.vs/
+*.user
+
+# Docker
+*.env
+

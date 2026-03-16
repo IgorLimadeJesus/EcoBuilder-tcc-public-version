@@ -28,12 +28,10 @@ public class BillingController : ControllerBase
         _logger                 = logger;
     }
 
-    // Mapeia status da Stripe para os valores aceitos pelo banco
-    // CHECK: status IN ('active', 'inactive', 'cancelled', 'past_due')
     private static string MapStripeStatus(string stripeStatus) => stripeStatus switch
     {
         "active"             => "active",
-        "trialing"           => "active",    // trial = ativo
+        "trialing"           => "active",
         "past_due"           => "past_due",
         "canceled"           => "cancelled",
         "cancelled"          => "cancelled",
@@ -44,15 +42,12 @@ public class BillingController : ControllerBase
         _                    => "inactive"
     };
 
-    // POST /api/billing/create-checkout-session
-    // Body: { "userId": "guid", "successUrl": "...", "cancelUrl": "..." }
     [HttpPost("create-checkout-session")]
     public async Task<IActionResult> CreateCheckoutSession([FromBody] CreateCheckoutRequest req)
     {
         var user = await _userRepository.GetUserById(req.UserId);
         if (user == null) return NotFound("Usuário não encontrado");
 
-        // Cria ou reutiliza Customer na Stripe
         var sub = await _subscriptionRepository.GetByUserId(req.UserId);
         string? customerId = sub?.StripeCustomerId;
 
@@ -70,7 +65,6 @@ public class BillingController : ControllerBase
             });
             customerId = customer.Id;
 
-            // Salva o customerId na assinatura existente (ou cria uma linha)
             if (sub != null)
             {
                 await _subscriptionRepository.UpdateByStripeId(
@@ -83,7 +77,7 @@ public class BillingController : ControllerBase
                 {
                     UserId           = req.UserId,
                     StripeCustomerId = customerId,
-                    Status           = "inactive",  // aguardando pagamento
+                    Status           = "inactive",
                     PlanType         = "premium"
                 });
             }
@@ -119,8 +113,6 @@ public class BillingController : ControllerBase
         return Ok(new { url = session.Url });
     }
 
-    // POST /api/billing/portal
-    // Body: { "userId": "guid", "returnUrl": "..." }
     [HttpPost("portal")]
     public async Task<IActionResult> CustomerPortal([FromBody] PortalRequest req)
     {
@@ -138,7 +130,6 @@ public class BillingController : ControllerBase
         return Ok(new { url = session.Url });
     }
 
-    // GET /api/billing/status/{userId}
     [HttpGet("status/{userId}")]
     public async Task<IActionResult> GetStatus(Guid userId)
     {
@@ -155,12 +146,10 @@ public class BillingController : ControllerBase
         });
     }
 
-    // POST /api/billing/webhook
     [HttpPost("webhook")]
     [Consumes("application/json")]
     public async Task<IActionResult> Webhook()
     {
-        // Lê o body como bytes brutos para preservar a assinatura exata
         string json;
         using (var ms = new System.IO.MemoryStream())
         {
@@ -170,13 +159,11 @@ public class BillingController : ControllerBase
 
         var secret = _config["Stripe:WebhookSecret"];
 
-        // ===== DEBUG — remover após resolver o problema =====
         var sigHeader = Request.Headers["Stripe-Signature"].ToString();
         _logger.LogWarning("WEBHOOK DEBUG | Body length: {Len} | Sig header present: {HasSig} | Secret prefix: {SecretPrefix}",
             json.Length,
             !string.IsNullOrEmpty(sigHeader),
             string.IsNullOrEmpty(secret) ? "NULL" : secret[..Math.Min(12, secret.Length)]);
-        // =====================================================
 
         if (string.IsNullOrWhiteSpace(secret))
         {
@@ -219,7 +206,6 @@ public class BillingController : ControllerBase
                 var customerId = subObj.TryGetProperty("customer",    out var cProp)   ? cProp.GetString()   : null;
                 var status     = subObj.TryGetProperty("status",      out var sProp)   ? sProp.GetString()   : null;
 
-                // userId fica em metadata.userId
                 Guid? userId = null;
                 if (subObj.TryGetProperty("metadata", out var metaEl)
                     && metaEl.TryGetProperty("userId", out var userIdEl)
@@ -228,7 +214,6 @@ public class BillingController : ControllerBase
                     userId = parsedUid;
                 }
 
-                // current_period_end fica em items.data[0].current_period_end na API v2026
                 DateTime? periodEnd = null;
                 if (subObj.TryGetProperty("items", out var itemsEl)
                     && itemsEl.TryGetProperty("data", out var itemsData)
@@ -268,14 +253,11 @@ public class BillingController : ControllerBase
             }
         }
 
-        // Pagamento de fatura confirmado — ativa a assinatura
         if (stripeEvent.Type == "invoice.payment_succeeded" ||
             stripeEvent.Type == "invoice.payment_failed")
         {
             try
             {
-                // Faz o parse direto do JSON bruto para evitar problemas de cast do SDK
-                // com a versão da API 2026-02-25.clover
                 var doc = System.Text.Json.JsonDocument.Parse(json);
                 var dataObj = doc.RootElement.GetProperty("data").GetProperty("object");
 
@@ -355,13 +337,8 @@ public class BillingController : ControllerBase
         return Ok();
     }
 
-    /// <summary>
-    /// Extrai o subscriptionId de um invoice JSON (API 2026-02-25.clover).
-    /// Tenta: parent.subscription_details.subscription → parent.subscription → subscription
-    /// </summary>
     private static string? GetInvoiceSubscriptionId(System.Text.Json.JsonElement dataObj)
     {
-        // Caminho novo: data.object.parent.subscription_details.subscription
         if (dataObj.TryGetProperty("parent", out var parent))
         {
             if (parent.TryGetProperty("subscription_details", out var subDetails))
@@ -372,7 +349,6 @@ public class BillingController : ControllerBase
                     if (!string.IsNullOrWhiteSpace(val)) return val;
                 }
             }
-            // Caminho alternativo: data.object.parent.subscription
             if (parent.TryGetProperty("subscription", out var parentSub))
             {
                 var val = parentSub.GetString();
@@ -380,7 +356,6 @@ public class BillingController : ControllerBase
             }
         }
 
-        // Fallback antigo: data.object.subscription
         if (dataObj.TryGetProperty("subscription", out var topSub))
         {
             var val = topSub.GetString();
@@ -390,13 +365,8 @@ public class BillingController : ControllerBase
         return null;
     }
 
-    /// <summary>
-    /// Extrai o userId dos metadados do invoice JSON.
-    /// Tenta: parent.subscription_details.metadata.userId → lines.data[0].metadata.userId
-    /// </summary>
     private static Guid? GetInvoiceUserId(System.Text.Json.JsonElement dataObj)
     {
-        // Caminho: parent.subscription_details.metadata.userId
         if (dataObj.TryGetProperty("parent", out var parent)
             && parent.TryGetProperty("subscription_details", out var subDetails)
             && subDetails.TryGetProperty("metadata", out var meta)
@@ -405,7 +375,6 @@ public class BillingController : ControllerBase
             if (Guid.TryParse(userIdProp.GetString(), out var uid)) return uid;
         }
 
-        // Fallback: lines.data[0].metadata.userId
         if (dataObj.TryGetProperty("lines", out var lines)
             && lines.TryGetProperty("data", out var linesData)
             && linesData.GetArrayLength() > 0)

@@ -111,7 +111,6 @@ public class AuthController : ControllerBase
         }
     }
 
-    // GET /api/auth/check
     [HttpGet("check")]
     public IActionResult Check()
     {
@@ -144,10 +143,8 @@ public class AuthController : ControllerBase
     {
         try
         {
-            // 1) Tenta obter token do cookie
             var token = Request.Cookies["ecobuilder_token"];
     
-            // 2) Fallback: Authorization: Bearer <token>
             if (string.IsNullOrWhiteSpace(token))
             {
                 var authHeader = Request.Headers.Authorization.ToString();
@@ -163,7 +160,6 @@ public class AuthController : ControllerBase
                 return BadRequest("Token não encontrado");
             }
     
-            // 3) Remove sessão ativa no banco
             var session = _dbContext.Sessions.FirstOrDefault(s => s.Token == token);
             if (session != null)
             {
@@ -171,7 +167,6 @@ public class AuthController : ControllerBase
                 await _dbContext.SaveChangesAsync();
             }
     
-            // 4) Remove cookie no client
             Response.Cookies.Delete("ecobuilder_token", new CookieOptions
             {
                 HttpOnly = true,

@@ -58,16 +58,12 @@ public class StripeRepository : IStripeRepository
         await _dbContext.SaveChangesAsync();
     }
 
-    /// <summary>
-    /// Cria a assinatura se não existir, ou atualiza se já existir.
-    /// </summary>
     public async Task UpsertByStripeId(string stripeSubscriptionId, SubscriptionUpdate update)
     {
         var subscription = await GetByStripeSubscriptionId(stripeSubscriptionId);
 
         if (subscription == null)
         {
-            // Tenta achar por customerId para vincular ao registro existente
             var byCustomer = update.StripeCustomerId != null
                 ? await _dbContext.Subscriptions.FirstOrDefaultAsync(
                     s => s.StripeCustomerId == update.StripeCustomerId)
@@ -75,7 +71,6 @@ public class StripeRepository : IStripeRepository
 
             if (byCustomer != null)
             {
-                // Atualiza o registro existente vinculado ao customer
                 if (update.Status               != null) byCustomer.Status               = update.Status;
                 byCustomer.StripeSubscriptionId = stripeSubscriptionId;
                 if (update.ExpiresAt            != null) byCustomer.ExpiresAt            = update.ExpiresAt;
@@ -85,11 +80,9 @@ public class StripeRepository : IStripeRepository
             }
             else
             {
-                // Só cria novo registro se tiver um UserId válido (evita violar FK)
                 var resolvedUserId = update.UserId ?? Guid.Empty;
                 if (resolvedUserId == Guid.Empty)
                 {
-                    // Sem userId válido, não conseguimos inserir — loga e ignora
                     return;
                 }
 

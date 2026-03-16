@@ -40,7 +40,6 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IStripeRepository, StripeRepository>();
 builder.Services.AddScoped<ITokenService, EcoBuilder_api.Services.TokenService>();
 
-// Configura Stripe
 StripeConfiguration.ApiKey = builder.Configuration["Stripe:SecretKey"]
     ?? throw new InvalidOperationException("Stripe:SecretKey not configured.");
 
@@ -57,7 +56,6 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
 });
 
-// Garante que o body pode ser lido pelo webhook da Stripe
 app.Use(async (context, next) =>
 {
     context.Request.EnableBuffering();
