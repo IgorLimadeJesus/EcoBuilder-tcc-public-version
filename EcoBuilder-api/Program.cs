@@ -39,6 +39,7 @@ builder.Services.AddDbContext<EcoBuilderDBContext>(options =>
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IStripeRepository, StripeRepository>();
 builder.Services.AddScoped<ITokenService, EcoBuilder_api.Services.TokenService>();
+builder.Services.AddScoped<IProjectService, ProjectService>();
 
 StripeConfiguration.ApiKey = builder.Configuration["Stripe:SecretKey"]
     ?? throw new InvalidOperationException("Stripe:SecretKey not configured.");

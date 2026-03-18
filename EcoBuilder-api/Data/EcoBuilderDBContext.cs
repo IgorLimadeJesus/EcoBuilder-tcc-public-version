@@ -12,6 +12,7 @@ public class EcoBuilderDBContext : DbContext
     public DbSet<UserModel> Users { get; set; }
     public DbSet<SessionsModel> Sessions { get; set; }
     public DbSet<SubscriptionModel> Subscriptions { get; set; }
+    public DbSet<ProjectsModel> Projects { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -76,6 +77,26 @@ public class EcoBuilderDBContext : DbContext
         {
             entity.Property(e => e.isSubscriber).HasColumnName("is_subscriber").HasDefaultValue(false);
             entity.Property(e => e.empresa).HasColumnName("empresa").HasMaxLength(255).HasDefaultValue("");
+        });
+
+        modelBuilder.Entity<ProjectsModel>(entity =>
+        {
+            entity.ToTable("projects");
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Name).HasColumnName("name").HasMaxLength(255).IsRequired();
+            entity.Property(e => e.Description).HasColumnName("description").HasMaxLength(1000);
+            entity.Property(e => e.Construction_area).HasColumnName("construction_area").IsRequired();
+            entity.Property(e => e.Location).HasColumnName("location").HasMaxLength(255);
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired();
+
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }
