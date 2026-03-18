@@ -16,6 +16,13 @@ namespace EcoBuilder_api.Services
             _dbContext = dbContext;
         }
 
+        public async Task<List<ProjectsModel>> GetProjectByUserId(Guid userId)
+        {
+            var projects = await _dbContext.Projects.Where(p => p.UserId == userId).ToListAsync();
+
+            return projects;
+        }
+
         public async Task<ProjectsModel> CreateProject(ProjectDTO projectDto)
         {
             var project = new ProjectsModel

@@ -13,6 +13,8 @@ public class EcoBuilderDBContext : DbContext
     public DbSet<SessionsModel> Sessions { get; set; }
     public DbSet<SubscriptionModel> Subscriptions { get; set; }
     public DbSet<ProjectsModel> Projects { get; set; }
+    public DbSet<UserMaterialsModel> Materials { get; set; }
+    public DbSet<UserCategorysModel> Categorys { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -91,6 +93,43 @@ public class EcoBuilderDBContext : DbContext
             entity.Property(e => e.Location).HasColumnName("location").HasMaxLength(255);
             entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired();
+
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserMaterialsModel>(entity =>
+        {
+            entity.ToTable("user_materials");
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Name).HasColumnName("name").HasMaxLength(255).IsRequired();
+            entity.Property(e => e.Unit).HasColumnName("unit").HasMaxLength(50).IsRequired();
+            entity.Property(e => e.Emission_factor).HasColumnName("emission_factor").IsRequired();
+            entity.Property(e => e.Source).HasColumnName("source").HasMaxLength(255);
+            entity.Property(e => e.Density).HasColumnName("density").IsRequired();
+            entity.Property(e => e.Created_at).HasColumnName("created_at").IsRequired();
+            entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired();
+
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserCategorysModel>(entity =>
+        {
+            entity.ToTable("user_category_materials");
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Name).HasColumnName("name").HasMaxLength(255).IsRequired();
+            entity.Property(e => e.Description).HasColumnName("description").HasMaxLength(1000);
+            entity.Property(e => e.Created_at).HasColumnName("created_at").IsRequired();
             entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired();
 
             entity.HasOne(e => e.User)

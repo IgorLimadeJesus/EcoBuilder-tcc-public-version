@@ -259,6 +259,98 @@ URL: `https://api.ecobuilder.shop/api/billing/webhook`
 
 ---
 
+### 📁 Projects — `/api/project`
+
+#### `GET /api/project/projects`
+Retorna todos os projetos cadastrados.
+
+**Resposta `200`:**
+```json
+[
+  {
+    "id": 1,
+    "name": "Obra Centro",
+    "description": "Construção de edifício comercial",
+    "construction_area": 1200.50,
+    "location": "São Paulo, SP",
+    "createdAt": "2026-03-18T00:00:00Z",
+    "updatedAt": "2026-03-18T00:00:00Z",
+    "userId": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+  }
+]
+```
+
+| Status | Descrição |
+|--------|-----------|
+| `200` | Lista de projetos |
+
+---
+
+#### `GET /api/project/projects/{id}`
+Retorna um projeto pelo ID.
+
+| Status | Descrição |
+|--------|-----------|
+| `200` | Dados do projeto |
+| `404` | Projeto não encontrado |
+
+---
+
+#### `GET /api/project/projects/{userId}/users`
+Retorna todos os projetos de um usuário específico.
+
+| Status | Descrição |
+|--------|-----------|
+| `200` | Lista de projetos do usuário |
+
+---
+
+#### `POST /api/project/projects`
+Cria um novo projeto.
+
+**Body:**
+```json
+{
+  "name": "Obra Centro",
+  "description": "Construção de edifício comercial",
+  "construction_area": 1200.50,
+  "location": "São Paulo, SP",
+  "userId": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+}
+```
+
+**Resposta `201`:** Retorna o projeto criado.
+
+| Status | Descrição |
+|--------|-----------|
+| `201` | Projeto criado com sucesso |
+| `400` | Body inválido |
+
+---
+
+#### `PATCH /api/project/projects/update/{id}`
+Atualiza os dados de um projeto.
+
+**Body:** (mesmos campos do `POST`)
+
+| Status | Descrição |
+|--------|-----------|
+| `200` | Projeto atualizado |
+| `400` | Body inválido |
+| `404` | Projeto não encontrado |
+
+---
+
+#### `DELETE /api/project/projects/delete/{id}`
+Remove um projeto pelo ID.
+
+| Status | Descrição |
+|--------|-----------|
+| `204` | Projeto removido com sucesso |
+| `404` | Projeto não encontrado |
+
+---
+
 ### 🛠️ Health Check
 
 #### `GET /listen`

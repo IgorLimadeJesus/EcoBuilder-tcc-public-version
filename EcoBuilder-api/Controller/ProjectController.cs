@@ -12,7 +12,7 @@ namespace EcoBuilder_api.Controller
 {
     [Route("api/[controller]")]
     [ApiController]
-    public class ProjectController : ControllerBase
+    public class ProjectController : ControllerBase 
     {
         private readonly IProjectService _projectService;
 
@@ -50,5 +50,43 @@ namespace EcoBuilder_api.Controller
             var createdProject = await _projectService.CreateProject(project);
             return CreatedAtAction(nameof(GetProjectById), new { id = createdProject.Id }, createdProject);
         }
+
+        [HttpDelete("projects/delete/{id}")]
+        public async Task<IActionResult> DeleteProject(int id)
+        {
+            var success = await _projectService.DeleteProject(id);
+            if (!success)
+            {
+                return NotFound();
+            }
+
+            return NoContent();
+        }
+
+        [HttpPatch("projects/update/{id}")]
+        public async Task<IActionResult> UpdateProject(int id, [FromBody] ProjectDTO project)
+        {
+            if (project == null)
+            {
+                return BadRequest();
+            }
+
+            var updatedProject = await _projectService.UpdateProject(id, project);
+            if (updatedProject == null)
+            {
+                return NotFound();
+            }
+
+            return Ok(updatedProject);
+        }
+
+        [HttpGet("projects/{id}/users")]
+        public async Task<IActionResult> GetProjectUsers(Guid id)
+        {
+            var projects = await _projectService.GetProjectByUserId(id);
+            
+            return Ok(projects);
+        }
+
     }
 }

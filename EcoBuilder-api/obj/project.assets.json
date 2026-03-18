@@ -3221,19 +3221,19 @@
     ]
   },
   "packageFolders": {
-    "/home/thanos/.nuget/packages/": {}
+    "C:\\Users\\Thanos\\.nuget\\packages\\": {}
   },
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "/home/thanos/EcoBuilder/EcoBuilder-api/EcoBuilder-api.csproj",
+      "projectUniqueName": "C:\\Users\\Thanos\\RiderProjects\\EcoBuilder-api\\EcoBuilder-api\\EcoBuilder-api.csproj",
       "projectName": "EcoBuilder-api",
-      "projectPath": "/home/thanos/EcoBuilder/EcoBuilder-api/EcoBuilder-api.csproj",
-      "packagesPath": "/home/thanos/.nuget/packages/",
-      "outputPath": "/home/thanos/EcoBuilder/EcoBuilder-api/obj/",
+      "projectPath": "C:\\Users\\Thanos\\RiderProjects\\EcoBuilder-api\\EcoBuilder-api\\EcoBuilder-api.csproj",
+      "packagesPath": "C:\\Users\\Thanos\\.nuget\\packages\\",
+      "outputPath": "C:\\Users\\Thanos\\RiderProjects\\EcoBuilder-api\\EcoBuilder-api\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [
-        "/home/thanos/.nuget/NuGet/NuGet.Config"
+        "C:\\Users\\Thanos\\AppData\\Roaming\\NuGet\\NuGet.Config"
       ],
       "originalTargetFrameworks": [
         "net8.0"
@@ -3322,7 +3322,7 @@
             "privateAssets": "all"
           }
         },
-        "runtimeIdentifierGraphPath": "/usr/share/dotnet/sdk/8.0.418/PortableRuntimeIdentifierGraph.json"
+        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\8.0.418/PortableRuntimeIdentifierGraph.json"
       }
     }
   }
