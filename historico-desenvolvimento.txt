@@ -1,0 +1,44 @@
+﻿O projeto EcoBuilder API começou a ser construído do zero como o backend de um SaaS de calculadora de emissão de carbono voltado para empresas, desenvolvido como parte de um Trabalho de Conclusão de Curso. A aplicação foi construída com .NET 8 (ASP.NET Core), banco de dados PostgreSQL e Entity Framework Core como ORM.
+
+O primeiro passo foi a criação do EcoBuilderDBContext, o contexto do banco de dados responsável por mapear todas as entidades da aplicação para as tabelas do PostgreSQL. O contexto foi configurado com a connection string lida do appsettings.json e registrou as entidades UserModel, SessionsModel, SubscriptionModel, ProjectsModel, UserMaterialsModel e UserCategorysModel, cada uma com seu respectivo mapeamento de colunas, constraints e relacionamentos via fluent API no método OnModelCreating.
+
+O sistema de registro de usuários foi analisado e identificaram-se problemas como a ausência da rota correta, tratamento inadequado de erros e falta do campo empresa no DTO. O erro 404 inicial ao tentar registrar era causado justamente por inconsistências no roteamento. Após a correção, o endpoint passou a criar o usuário corretamente com o hash da senha usando BCrypt, verificar duplicidade de email e retornar respostas adequadas.
+
+O TokenService foi criado para centralizar a geração de tokens JWT. Ele lê as configurações de chave, issuer e audience do appsettings, monta as claims com o id, email e nome do usuário, assina o token com HMAC SHA256 e retorna uma string JWT válida com expiração de 2 horas. O serviço foi registrado no container de injeção de dependências no Program.cs e injetado no AuthController via interface ITokenService.
+
+O endpoint de login foi corrigido de forma significativa. O método original retornava uma string simples e havia uso incorreto de await em um método que já retornava Task. Após a correção, o login passou a retornar um objeto JSON com a mensagem de sucesso e o userId, persistir a sessão no banco de dados com IP e User-Agent do cliente, e gravar o token em um cookie HttpOnly seguro com SameSite=Strict, seguindo boas práticas de autenticação web.
+
+O CORS foi configurado no Program.cs para permitir requisições das origens localhost:3000, ecobuilder.shop e api.ecobuilder.shop, com suporte a qualquer header, qualquer método e credenciais, o que era necessário para o frontend em Next.js conseguir se comunicar com a API em produção.
+
+Um endpoint de logout foi criado no AuthController. Ele lê o token do cookie ou do header Authorization, localiza a sessão correspondente no banco de dados, remove-a e apaga o cookie do navegador do cliente, garantindo que sessões inválidas não persistam.
+
+Um endpoint de verificação de autenticação foi implementado em GET /api/auth/check. Ele verifica se existe um token válido no cookie ou no header, busca a sessão no banco e retorna o userId se a sessão ainda estiver dentro do prazo de validade.
+
+Um endpoint de busca de usuário por ID foi adicionado em GET /api/auth/id/{id}, retornando os dados do usuário ou 404 caso não seja encontrado.
+
+O deploy foi configurado com Docker e Docker Compose. O Dockerfile usa multi-stage build com as imagens oficiais do .NET 8 SDK e ASP.NET Runtime. O docker-compose.yml configura o container da API na porta 4000 mapeada para 8080 internamente, injeta variáveis de ambiente sensíveis como connection string, chave JWT e credenciais do Stripe via arquivo .env que não é commitado no repositório. Um arquivo .gitignore foi configurado para excluir appsettings.json, pastas bin e obj, arquivos de IDE como .idea e .vs, e arquivos .env.
+
+O sistema de assinaturas com Stripe foi implementado no BillingController. Foram criados endpoints para iniciar o checkout via Stripe Checkout Session, acessar o portal do cliente para gerenciar a assinatura, consultar o status da assinatura pelo userId e processar webhooks enviados pela Stripe.
+
+O webhook foi o ponto de maior iteração. Inicialmente havia erros de assinatura inválida causados por leitura incorreta do body da requisição HTTP, que consumia o stream antes da verificação. Isso foi corrigido lendo o body manualmente com MemoryStream antes de qualquer outra operação. Também foi adicionado throwOnApiVersionMismatch: false na validação do evento para evitar rejeições por diferença de versão da API da Stripe. Logs detalhados foram adicionados para facilitar diagnóstico.
+
+O webhook passou a tratar os eventos customer.subscription.created e customer.subscription.updated fazendo parse manual do JSON com System.Text.Json para extrair o subscriptionId, customerId, status e userId dos metadados. O campo current_period_end é extraído dos items da assinatura para registrar a data de expiração. O evento invoice.payment_succeeded e invoice.payment_failed foram adicionados para manter o status da assinatura e o campo isSubscriber do usuário sempre atualizado. O evento customer.subscription.deleted cancela a assinatura e define isSubscriber como false.
+
+Como a Stripe pode enviar invoices com estruturas diferentes dependendo da versão da API, foram criados dois métodos auxiliares privados, GetInvoiceSubscriptionId e GetInvoiceUserId, que percorrem diferentes caminhos do JSON para localizar o subscriptionId e o userId de forma resiliente. Isso resolveu os erros 500 que ocorriam ao processar eventos do tipo invoice.payment_succeeded.
+
+O método MapStripeStatus foi criado para converter os status da Stripe nos valores aceitos pelo banco de dados, que possui uma constraint CHECK aceitando apenas active, inactive, cancelled e past_due.
+
+O StripeRepository foi implementado com os métodos GetByUserId, GetByStripeSubscriptionId, CreateAsync, UpdateByStripeId, UpdateStatus e UpsertByStripeId. O método UpsertByStripeId tenta encontrar a assinatura pelo subscriptionId, depois pelo customerId, e se não encontrar nenhuma cria um novo registro, garantindo que o webhook sempre consiga persistir o estado da assinatura independente da ordem dos eventos.
+
+O UserRepository ganhou o método UpdateIsSubscriber para atualizar o campo is_subscriber na tabela de usuários sempre que a Stripe confirmar ou revogar uma assinatura ativa.
+
+O campo isSubscriber do tipo bool com valor padrão false foi adicionado ao UserModel e ao mapeamento do EcoBuilderDBContext. Também foi adicionado o campo empresa do tipo string nullable com valor padrão vazio, tanto no model quanto no DTO. A ausência desse campo no INSERT causava erro de violação de constraint NOT NULL no banco de dados, que foi corrigido mapeando o campo corretamente no contexto com HasDefaultValue.
+
+O ProjectService e ProjectController foram implementados com os endpoints de listar todos os projetos, buscar por ID, buscar projetos de um usuário específico, criar, atualizar com PATCH e deletar projetos. Foi corrigido um bug em que o método GetProjectByUserId usava await em um IQueryable sem chamar ToListAsync, o que gerava erro de compilação.
+
+O mapeamento de UserMaterialsModel e UserCategorysModel foi adicionado ao EcoBuilderDBContext, configurando as tabelas user_materials e user_category_materials com seus respectivos campos e relacionamentos de chave estrangeira com cascade delete para o usuário.
+
+Dois arquivos de repositório público foram gerenciados: o repositório privado de desenvolvimento e um repositório público no GitHub (EcoBuilder-tcc-public-version) adicionado como remote com o nome public. O projeto foi enviado para ambos os repositórios.
+
+O README.md foi criado documentando o projeto, explicando que é um SaaS de calculadora de emissão de carbono para um TCC, ainda em desenvolvimento ativo e com refatoração arquitetural planejada. O arquivo documenta todos os endpoints disponíveis com exemplos de body e resposta, instruções de deploy com Docker, configuração do Nginx, HTTPS com Let's Encrypt e variáveis de ambiente necessárias.
+
